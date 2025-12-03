@@ -1,0 +1,114 @@
+import streamlit as st
+import cv2
+import numpy as np
+from PIL import Image
+import io
+
+# ------------------- Page Config -------------------
+st.set_page_config(
+    page_title="Image Preprocessing Tool",
+    layout="wide"
+)
+
+st.title("🖼️ Image Preprocessing App")
+st.write("Upload an image and apply preprocessing techniques easily")
+
+# ------------------- Upload Image -------------------
+uploaded_file = st.file_uploader(
+    "Upload Image",
+    type=["jpg", "jpeg", "png"]
+)
+
+def convert_pil_to_cv2(img):
+    return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
+
+def convert_cv2_to_pil(img):
+    return Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+
+if uploaded_file:
+    image = Image.open(uploaded_file)
+    img_cv = convert_pil_to_cv2(image)
+
+    st.subheader("📌 Original Image")
+    st.image(image, use_column_width=True)
+
+    # ------------------- Sidebar Controls -------------------
+    st.sidebar.header("⚙️ Image Controls")
+
+    # Resize
+    width = st.sidebar.slider("Width", 50, 1000, img_cv.shape[1])
+    height = st.sidebar.slider("Height", 50, 1000, img_cv.shape[0])
+
+    # Rotate
+    angle = st.sidebar.slider("Rotate (degrees)", -180, 180, 0)
+
+    # Flip
+    flip_option = st.sidebar.selectbox(
+        "Flip Image",
+        ["None", "Horizontal", "Vertical"]
+    )
+
+    # Effects
+    grayscale = st.sidebar.checkbox("Grayscale")
+    blur = st.sidebar.slider("Blur Intensity", 0, 25, 0, step=2)
+    edge = st.sidebar.checkbox("Edge Detection")
+
+    # Brightness & Contrast
+    brightness = st.sidebar.slider("Brightness", -100, 100, 0)
+    contrast = st.sidebar.slider("Contrast", -50, 50, 0)
+
+    # ------------------- Image Processing -------------------
+    processed_img = cv2.resize(img_cv, (width, height))
+
+    # Rotation
+    if angle != 0:
+        h, w = processed_img.shape[:2]
+        center = (w // 2, h // 2)
+        matrix = cv2.getRotationMatrix2D(center, angle, 1)
+        processed_img = cv2.warpAffine(processed_img, matrix, (w, h))
+
+    # Flip
+    if flip_option == "Horizontal":
+        processed_img = cv2.flip(processed_img, 1)
+    elif flip_option == "Vertical":
+        processed_img = cv2.flip(processed_img, 0)
+
+    # Brightness & Contrast
+    processed_img = cv2.convertScaleAbs(
+        processed_img,
+        alpha=1 + contrast / 50,
+        beta=brightness
+    )
+
+    # Grayscale
+    if grayscale:
+        processed_img = cv2.cvtColor(processed_img, cv2.COLOR_BGR2GRAY)
+        processed_img = cv2.cvtColor(processed_img, cv2.COLOR_GRAY2BGR)
+
+    # Blur
+    if blur > 0:
+        processed_img = cv2.GaussianBlur(processed_img, (blur + 1, blur + 1), 0)
+
+    # Edge Detection
+    if edge:
+        edges = cv2.Canny(processed_img, 100, 200)
+        processed_img = cv2.cvtColor(edges, cv2.COLOR_GRAY2BGR)
+
+    # ------------------- Display Processed Image -------------------
+    st.subheader("✅ Processed Image")
+    st.image(convert_cv2_to_pil(processed_img), use_column_width=True)
+
+    # ------------------- Download -------------------
+    buffer = io.BytesIO()
+    result = convert_cv2_to_pil(processed_img)
+    result.save(buffer, format="PNG")
+
+    st.download_button(
+        label="⬇️ Download Processed Image",
+        data=buffer.getvalue(),
+        file_name="processed_image.png",
+        mime="image/png"
+    )
+
+else:
+    st.info("👆 Upload an image to start processing")
